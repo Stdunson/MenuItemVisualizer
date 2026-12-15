@@ -1,0 +1,72 @@
+import base64
+import secrets
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import Response
+
+from . import fake_gemini, store
+from .auth import authorize
+from .models import Challenge, ImageResult, Registration, ScanItem, ScanRequest, ScanResponse
+
+app = FastAPI(title="Menu Visualizer")
+
+PLACEHOLDER = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN88P/BfwAJhAPk1Ff7vQAAAABJRU5ErkJggg=="
+)
+
+
+def check_rate_limit(device_id: str, action: str) -> None:
+    if not store.allow(device_id, action):
+        raise HTTPException(429, "rate limit reached")
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"ok": True}
+
+
+@app.post("/v1/scans")
+def handle_scan(req: ScanRequest, device_id: str = Depends(authorize)) -> ScanResponse:
+    if (device_id, req.scan_id) in store.scans:
+        return store.scans[(device_id, req.scan_id)]  # a retry costs nothing
+    check_rate_limit(device_id, "scan")
+    menu_items, unread = fake_gemini.parse_menu(req.lines)
+    results = []
+    for item in menu_items:
+        key = fake_gemini.normalize_name(item.original_name)
+        dish_id = store.dish_id_for(key)
+        dish = store.dishes.get(dish_id) or fake_gemini.enrich_dish(key, dish_id)
+        if dish:
+            store.dishes[dish_id] = dish
+        results.append(ScanItem(item=item, dish=dish, status="ok" if dish else "info_unavailable"))
+    response = ScanResponse(scan_id=req.scan_id, items=results, unread_line_ids=unread)
+    store.scans[(device_id, req.scan_id)] = response
+    return response
+
+
+@app.get("/v1/dishes/{dish_id}/image")
+def handle_image(dish_id: str, request: Request, device_id: str = Depends(authorize)) -> ImageResult:
+    if dish_id not in store.dishes:
+        raise HTTPException(404, "unknown dish")
+    check_rate_limit(device_id, "image")
+    if dish_id not in store.image_requests:
+        store.image_requests.add(dish_id)
+        return ImageResult(status="pending")  # first call is pending so the app can test polling
+    url = str(request.url_for("placeholder"))
+    return ImageResult(status="ready", url=url, is_ai=True)
+
+
+@app.get("/placeholder.png", name="placeholder")
+def placeholder() -> Response:
+    return Response(PLACEHOLDER, media_type="image/png")
+
+
+@app.get("/v1/attest/challenge")
+def create_challenge() -> Challenge:
+    return Challenge(challenge=secrets.token_urlsafe(32))
+
+
+@app.post("/v1/attest/register")
+def register_device(body: Registration) -> None:
+    raise HTTPException(501, "App Attest is not implemented yet")

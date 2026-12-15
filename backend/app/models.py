@@ -1,0 +1,77 @@
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class OCRLine(BaseModel):
+    id: int
+    text: str = Field(max_length=500)
+    confidence: float = Field(ge=0, le=1)
+    box: tuple[float, float, float, float]  # x, y, width, height
+
+
+class LineCrop(BaseModel):
+    line_id: int
+    jpeg_base64: str = Field(max_length=700_000)  # about 500 KB of image
+
+
+class ScanRequest(BaseModel):
+    scan_id: str = Field(min_length=1, max_length=64)
+    lines: list[OCRLine] = Field(min_length=1, max_length=300)
+    crops: list[LineCrop] = Field(default=[], max_length=20)
+    target_language: str = "en"
+
+
+class Flag(BaseModel):
+    code: str
+    likelihood: Literal["listed", "common", "possible"]
+    source: Literal["menu", "reviewed", "ai"]
+
+
+class MenuItem(BaseModel):
+    line_ids: list[int]
+    original_name: str
+    translated_name: str
+    source_language: str
+    price_text: str | None = None
+    menu_flags: list[Flag] = []
+
+
+class Dish(BaseModel):
+    dish_id: str
+    name: str
+    description: str
+    ingredients: list[str]
+    flags: list[Flag]
+    reviewed: bool = False
+    image_url: str | None = None
+    image_is_ai: bool = False
+
+
+class ScanItem(BaseModel):
+    item: MenuItem
+    dish: Dish | None
+    status: Literal["ok", "info_unavailable"]
+
+
+class ScanResponse(BaseModel):
+    scan_id: str
+    items: list[ScanItem]
+    unread_line_ids: list[int]
+
+
+class ImageResult(BaseModel):
+    status: Literal["ready", "pending", "failed"]
+    url: str | None = None
+    is_ai: bool = False
+    credit: str | None = None  # author and license for Commons photos
+
+
+class Challenge(BaseModel):
+    challenge: str
+
+
+class Registration(BaseModel):
+    key_id: str
+    attestation: str  # base64
+    challenge: str
