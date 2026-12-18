@@ -1,6 +1,6 @@
 # Menu Visualizer server (starter)
 
-Gemini and the database are faked, and data resets on restart.
+Gemini is faked. Set `DATABASE_URL` to save dishes in Supabase; without it, data resets on restart.
 
 ## Run
 
@@ -24,3 +24,7 @@ The first image request returns `pending`, and the next returns a one-pixel plac
 ## Deploy on Railway
 
 Deploy this folder, then set `DEV_AUTH_TOKEN` in the service variables. Remove it before public release.
+
+## Database
+
+Run `schema.sql` once in the Supabase SQL Editor. Before connecting real Gemini, clear the sample dishes with `truncate dishes cascade;`.
