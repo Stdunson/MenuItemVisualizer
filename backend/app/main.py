@@ -23,7 +23,7 @@ def check_rate_limit(device_id: str, action: str) -> None:
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True}
+    return {"ok": True, "database": "supabase" if store.pool else "memory"}
 
 
 @app.post("/v1/scans")
@@ -35,10 +35,9 @@ def handle_scan(req: ScanRequest, device_id: str = Depends(authorize)) -> ScanRe
     results = []
     for item in menu_items:
         key = fake_gemini.normalize_name(item.original_name)
-        dish_id = store.dish_id_for(key)
-        dish = store.dishes.get(dish_id) or fake_gemini.enrich_dish(key, dish_id)
-        if dish:
-            store.dishes[dish_id] = dish
+        dish = store.find_dish(key, "en")  # fake text is English only for now
+        if not dish and (dish := fake_gemini.enrich_dish(key, store.dish_id_for(key))):
+            store.save_dish(key, dish, "en")
         results.append(ScanItem(item=item, dish=dish, status="ok" if dish else "info_unavailable"))
     response = ScanResponse(scan_id=req.scan_id, items=results, unread_line_ids=unread)
     store.scans[(device_id, req.scan_id)] = response
@@ -47,7 +46,7 @@ def handle_scan(req: ScanRequest, device_id: str = Depends(authorize)) -> ScanRe
 
 @app.get("/v1/dishes/{dish_id}/image")
 def handle_image(dish_id: str, request: Request, device_id: str = Depends(authorize)) -> ImageResult:
-    if dish_id not in store.dishes:
+    if not store.has_dish(dish_id):
         raise HTTPException(404, "unknown dish")
     check_rate_limit(device_id, "image")
     if dish_id not in store.image_requests:
