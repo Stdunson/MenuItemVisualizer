@@ -1,6 +1,6 @@
 # MenuLens — iOS Client Architecture
 
-This document defines the client-side architecture for **MenuLens**, a native iOS application built with SwiftUI, SwiftData, Apple Vision, and DeviceCheck App Attest. It aligns with [server-and-database-design.md](file:///Users/ShavaughnDunson/Dev/Menu%20Item%20Visualizer/docs/server-and-database-design.md) and [menulens_ui_design_specification.md](file:///Users/ShavaughnDunson/Dev/Menu%20Item%20Visualizer/mockups/menulens_ui_design_specification.md).
+This document defines the client-side architecture for **MenuLens**, a native iOS application built with SwiftUI, SwiftData, Apple Vision, and DeviceCheck App Attest.
 
 ---
 
@@ -191,7 +191,7 @@ Saving operates on the **entire menu** (`Save Menu` toggle in `ScanResultsView`)
 
 ### 7.1 Onboarding (`WelcomeSetupView`)
 - **Safety Disclaimer Banner**: Explicit notice that MenuLens only warns and never marks dishes safe.
-- **Spoken / Target Language**: Single-select radio pills (`EN`, `ES`, `FR`, `DE`, `JA`).
+- **Spoken / Target Language**: Single-select radio pills (`en`, `es`, `fr`, `de`, `ja`).
 - **Diet Presets**: `Vegetarian`, `Vegan`, `Gluten Free` quick-toggle chips.
 - **Specific Allergen Flags**: All 14 EU allergens—explicitly including **Celery** and **Lupin** alongside **Shellfish** (maps to `crustaceans` + `molluscs`), **Molluscs**, **Milk / Dairy**, **Peanuts**, **Tree Nuts**, **Eggs**, **Wheat / Gluten**, **Soy**, **Fish**, **Sesame**, **Mustard**, **Sulfites**.
 - **Dietary & Religious Blocks**: `Pork`, `Beef`, `Meat / Poultry`, `Alcohol`, `Gelatin`, `Honey`.
