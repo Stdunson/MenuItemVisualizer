@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 
 from psycopg_pool import ConnectionPool
 
-from .models import Dish, Flag, ScanResponse
+from .models import Dish, FeedbackRequest, Flag, ScanResponse
 
 pool = None
 if url := os.getenv("DATABASE_URL"):
@@ -14,11 +14,12 @@ if url := os.getenv("DATABASE_URL"):
                           kwargs={"prepare_threshold": None}, open=False)
     pool.open(wait=True)  # fail at startup if the connection string is wrong
 
-LIMITS = {"scan": (20, 3600), "image": (200, 3600)}  # (requests, seconds)
+LIMITS = {"scan": (20, 3600), "image": (200, 3600), "feedback": (30, 3600)}  # (requests, seconds)
 
 dishes: dict[str, Dish] = {}
 scans: dict[tuple[str, str], ScanResponse] = {}
 image_requests: set[str] = set()
+feedback: dict[tuple[str, str], str] = {}
 hits: dict[tuple[str, str], deque] = defaultdict(deque)
 
 
@@ -42,11 +43,15 @@ def find_dish(key: str, language: str) -> Dish | None:
         flags = conn.execute("select code, likelihood, source from dish_flags where dish_id = %s order by code",
                              (dish_id,)).fetchall()
         reviewed = conn.execute("select reviewed from dishes where id = %s", (dish_id,)).fetchone()[0]
-        image = conn.execute("select url, source from dish_images where dish_id = %s and status = 'ready' "
+        image = conn.execute("select url, source, author, license from dish_images where dish_id = %s and status = 'ready' "
                              "order by source desc limit 1", (dish_id,)).fetchone()  # library before ai
+    credit = None
+    if image and image[1] == "library":
+        credit = ", ".join(part for part in (image[2], image[3]) if part) or None
     return Dish(dish_id=dish_id.hex, name=text[0], description=text[1], ingredients=text[2],
                 flags=[Flag(code=c, likelihood=l, source=s) for c, l, s in flags], reviewed=reviewed,
-                image_url=image[0] if image else None, image_is_ai=bool(image) and image[1] == "ai")
+                image_url=image[0] if image else None, image_is_ai=bool(image) and image[1] == "ai",
+                image_credit=credit)
 
 
 def save_dish(key: str, dish: Dish, language: str) -> None:
@@ -74,6 +79,21 @@ def has_dish(dish_id: str) -> bool:
         return False
     with pool.connection() as conn:
         return conn.execute("select 1 from dishes where id = %s", (dish_id,)).fetchone() is not None
+
+
+def save_feedback(device_id: str, req: FeedbackRequest) -> str:
+    if not pool:
+        return feedback.setdefault((device_id, req.report_id), uuid.uuid4().hex)
+    dish_id = req.dish_id if has_dish(req.dish_id or "") else None  # the dish may be gone, keep the report
+    with pool.connection() as conn:
+        row = conn.execute(
+            "insert into feedback (report_id, device_id, dish_id, item_name, language, category, note) "
+            "values (%s, %s, %s, %s, %s, %s, %s) on conflict (device_id, report_id) do nothing returning id",
+            (req.report_id, device_id, dish_id, req.item_name, req.language, req.category, req.note)).fetchone()
+        if not row:  # a retry of a report we already have
+            row = conn.execute("select id from feedback where device_id = %s and report_id = %s",
+                               (device_id, req.report_id)).fetchone()
+    return row[0].hex
 
 
 def allow(device_id: str, action: str) -> bool:

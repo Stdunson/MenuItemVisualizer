@@ -19,7 +19,7 @@ Step 2 is a model call on every scan, not only on a database miss. Names must be
 
 ## API contract with the mobile app
 
-The app needs two main endpoints and two for App Attest setup, and both developers should agree on them before building.
+The app needs three main endpoints and two for App Attest setup, and both developers should agree on them before building.
 
 | Endpoint | Input | Output |
 | --- | --- | --- |
@@ -27,6 +27,7 @@ The app needs two main endpoints and two for App Attest setup, and both develope
 | GET /v1/dishes/{dish\_id}/image | dish\_id | ImageResult: ready, pending or failed |
 | GET /v1/attest/challenge | none | One-time challenge |
 | POST /v1/attest/register | key\_id, attestation, challenge | Success or rejection |
+| POST /v1/feedback | FeedbackRequest | FeedbackReceipt, status 201 |
 
 No login is needed. The app registers once with App Attest, then signs each scan and image request. Rate limits are counted per attested key. A pending image means the phone should ask again after a few seconds. A request over the rate limit gets error 429.
 
@@ -97,6 +98,17 @@ class ImageResult:
     url: str | None
     is_ai: bool                # the app labels AI images
     credit: str | None         # author and license for Commons photos
+
+class FeedbackRequest:
+    report_id: str             # made by the phone, so retries are safe
+    category: str              # "translation", "ai_image", "description" or "allergen"
+    dish_id: str | None        # missing when the item had no dish
+    item_name: str | None      # the menu name, for items with no dish
+    language: str              # the language the user read the result in
+    note: str | None           # optional, 500 characters at most
+
+class FeedbackReceipt:
+    id: str
 ```
 
 ## Key server functions
@@ -107,6 +119,7 @@ Two handlers call everything else, one for scans and one for images.
 # handlers
 def handle_scan(req: ScanRequest, token: str) -> ScanResponse
 def handle_image(dish_id: str, token: str) -> ImageResult
+def handle_feedback(req: FeedbackRequest, token: str) -> FeedbackReceipt
 
 # access
 def create_challenge() -> str                         # single use, expires quickly
@@ -128,6 +141,9 @@ def build_response(scan_id: str, items: list[MenuItem], dishes: dict, menu_title
 # images
 def find_image(dish_id: str) -> ImageResult | None    # database, then photo library
 def generate_image(dish_id: str) -> ImageResult       # runs in the background
+
+# feedback
+def save_feedback(device_id: str, req: FeedbackRequest) -> str  # a repeated report_id returns the first id
 ```
 
 `match_dishes` uses exact matches on saved aliases only. A fuzzy match could attach the wrong dish, and so the wrong allergens. If one name points to two dishes, treat it as a miss.
@@ -136,7 +152,7 @@ def generate_image(dish_id: str) -> ImageResult       # runs in the background
 
 ## Database tables
 
-Five tables cover dish data and a sixth holds attested devices, with names and descriptions split out so one dish can serve many languages. The SQL is in `backend/schema.sql`.
+Five tables cover dish data, one holds attested devices and one holds user reports, with names and descriptions split out so one dish can serve many languages. The SQL is in `backend/schema.sql`.
 
 | Table | Columns | Rules |
 | --- | --- | --- |
@@ -146,6 +162,7 @@ Five tables cover dish data and a sixth holds attested devices, with names and d
 | dish\_flags | dish\_id, code, likelihood, source | Unique on (dish\_id, code) |
 | dish\_images | id, dish\_id, source, status, url, license, author, source\_page, created\_at | One AI image per dish |
 | devices | key\_id, public\_key, sign\_count, created\_at | One row per app install |
+| feedback | id, report\_id, device\_id, dish\_id, item\_name, language, category, note, status, created\_at | Unique on (device\_id, report\_id); status is new, reviewed, fixed or dismissed |
 
 A single images table with a `source` column (library or AI) replaces a separate table for AI images. The unique AI row also stops two users from generating the same image at once.
 
@@ -157,6 +174,10 @@ The server only ever warns, and never says a dish is safe.
 - Menu warnings are added to dish warnings and never remove one.
 - AI-written dish data will mostly go unreviewed, so the app labels it as AI and automated tests check it.
 - Menu photo crops are used for the request and then discarded.
+
+## User reports
+
+The app saves each Flag Issue report on the phone and sends it to POST /v1/feedback with a `report_id`, so a retry never creates a duplicate. The server stores every report in the `feedback` table and does not change any dish automatically. A report about a dish the server no longer has is still accepted, because the app may have saved the menu before the dish was removed. Read allergen reports first, since a missing warning is the most serious mistake. Each device can send 30 reports an hour.
 
 ## Diet warnings
 
@@ -187,7 +208,8 @@ The main measure is missed warnings, since a miss is worse than a false alarm. T
 
 ## Open decisions
 
-- [ ] Shavaughn's confirmation of the warning codes above, including how the Shellfish chip maps to crustaceans and molluscs.
+- [x] Shavaughn's confirmation of the warning codes above, including how the Shellfish chip maps to crustaceans and molluscs.
 - [ ] Which Gemini text and image models to use, and the monthly cost limit.
 - [ ] How to load Wikipedia and Wikimedia Commons images, keeping each image's license and author.
 - [ ] What miss rate on the test set is acceptable for release.
+- [ ] How the app signs each request for App Attest: the header names and what is signed. A starting proposal is X-Key-Id and X-Assertion, signing a hash of the method, path and body.

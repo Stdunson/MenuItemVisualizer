@@ -24,6 +24,10 @@ def normalize_name(name: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", name).split())
 
 
+def menu_title(lines: list[OCRLine]) -> str | None:
+    return "Sample Bistro"  # the real model reads the menu header
+
+
 def parse_menu(lines: list[OCRLine]) -> tuple[list[MenuItem], list[int]]:
     items, unread = [], []
     for line in lines:

@@ -46,6 +46,7 @@ class Dish(BaseModel):
     reviewed: bool = False
     image_url: str | None = None
     image_is_ai: bool = False
+    image_credit: str | None = None  # author and license for Commons photos
 
 
 class ScanItem(BaseModel):
@@ -58,6 +59,7 @@ class ScanResponse(BaseModel):
     scan_id: str
     items: list[ScanItem]
     unread_line_ids: list[int]
+    menu_title: str | None = None  # restaurant name from the menu header
 
 
 class ImageResult(BaseModel):
@@ -75,3 +77,16 @@ class Registration(BaseModel):
     key_id: str
     attestation: str  # base64
     challenge: str
+
+
+class FeedbackRequest(BaseModel):
+    report_id: str = Field(min_length=1, max_length=64)  # made by the phone, so retries are safe
+    category: Literal["translation", "ai_image", "description", "allergen"]
+    dish_id: str | None = Field(default=None, max_length=64)
+    item_name: str | None = Field(default=None, max_length=200)  # for items with no dish
+    language: str = Field(default="en", max_length=16)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class FeedbackReceipt(BaseModel):
+    id: str
