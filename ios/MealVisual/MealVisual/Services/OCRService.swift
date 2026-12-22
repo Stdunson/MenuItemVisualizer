@@ -32,12 +32,12 @@ struct OCRService: Sendable {
     static let shared = OCRService()
 
     /// Lines with confidence below this threshold are cropped and sent as `LineCrop`s.
-    static let lowConfidenceThreshold: Float = 0.75
-    static let maxLines = 300
-    static let maxCrops = 20
-    static let maxCropJPEGBytes = 500_000
-    static let maxCropBase64Length = 700_000
-    static let maxLineTextLength = 500
+    nonisolated static let lowConfidenceThreshold: Float = 0.75
+    nonisolated static let maxLines = 300
+    nonisolated static let maxCrops = 20
+    nonisolated static let maxCropJPEGBytes = 500_000
+    nonisolated static let maxCropBase64Length = 700_000
+    nonisolated static let maxLineTextLength = 500
 
     init() {}
 
