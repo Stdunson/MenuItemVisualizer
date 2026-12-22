@@ -7,7 +7,8 @@ from fastapi.responses import Response
 
 from . import fake_gemini, store
 from .auth import authorize
-from .models import Challenge, ImageResult, Registration, ScanItem, ScanRequest, ScanResponse
+from .models import (Challenge, FeedbackReceipt, FeedbackRequest, ImageResult, Registration, ScanItem,
+                     ScanRequest, ScanResponse)
 
 app = FastAPI(title="Menu Visualizer")
 
@@ -39,7 +40,8 @@ def handle_scan(req: ScanRequest, device_id: str = Depends(authorize)) -> ScanRe
         if not dish and (dish := fake_gemini.enrich_dish(key, store.dish_id_for(key))):
             store.save_dish(key, dish, "en")
         results.append(ScanItem(item=item, dish=dish, status="ok" if dish else "info_unavailable"))
-    response = ScanResponse(scan_id=req.scan_id, items=results, unread_line_ids=unread)
+    response = ScanResponse(scan_id=req.scan_id, items=results, unread_line_ids=unread,
+                            menu_title=fake_gemini.menu_title(req.lines))
     store.scans[(device_id, req.scan_id)] = response
     return response
 
@@ -54,6 +56,12 @@ def handle_image(dish_id: str, request: Request, device_id: str = Depends(author
         return ImageResult(status="pending")  # first call is pending so the app can test polling
     url = str(request.url_for("placeholder"))
     return ImageResult(status="ready", url=url, is_ai=True)
+
+
+@app.post("/v1/feedback", status_code=201)
+def handle_feedback(req: FeedbackRequest, device_id: str = Depends(authorize)) -> FeedbackReceipt:
+    check_rate_limit(device_id, "feedback")
+    return FeedbackReceipt(id=store.save_feedback(device_id, req))
 
 
 @app.get("/placeholder.png", name="placeholder")
