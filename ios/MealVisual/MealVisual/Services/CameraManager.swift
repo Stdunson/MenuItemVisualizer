@@ -94,6 +94,9 @@ final class CameraManager {
         guard authorizationStatus == .authorized else {
             throw CameraManagerError.permissionDenied
         }
+        guard isSessionRunning else {
+            throw CameraManagerError.captureFailed("Camera session is not running yet.")
+        }
 
         return try await withCheckedThrowingContinuation { continuation in
             let settings = AVCapturePhotoSettings()

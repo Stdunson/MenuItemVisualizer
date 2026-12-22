@@ -46,6 +46,13 @@ struct OCRServiceTests {
             #expect(line.confidence >= 0 && line.confidence <= 1)
             #expect(line.box.count == 4)
             #expect(line.box.allSatisfy { $0 >= 0 && $0 <= 1 })
+            if index > 0 {
+                let prev = result.lines[index - 1].box
+                #expect(prev[1] <= line.box[1])
+                if prev[1] == line.box[1] {
+                    #expect(prev[0] <= line.box[0])
+                }
+            }
         }
 
         #expect(result.crops.count <= OCRService.maxCrops)

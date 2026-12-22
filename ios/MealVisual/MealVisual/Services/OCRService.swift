@@ -78,7 +78,10 @@ struct OCRService: Sendable {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
-        if !recognitionLanguages.isEmpty {
+        if recognitionLanguages.isEmpty {
+            request.automaticallyDetectsLanguage = true
+        } else {
+            request.automaticallyDetectsLanguage = false
             request.recognitionLanguages = recognitionLanguages
         }
 
@@ -94,12 +97,17 @@ struct OCRService: Sendable {
             throw OCRServiceError.noTextDetected
         }
 
-        var lines: [OCRLine] = []
-        var visionBoxesByLineId: [Int: CGRect] = [:]
-        lines.reserveCapacity(min(observations.count, maxLines))
+        struct ExtractedLine {
+            let text: String
+            let confidence: Float
+            let box: [Float]
+            let visionBox: CGRect
+        }
+
+        var extracted: [ExtractedLine] = []
+        extracted.reserveCapacity(observations.count)
 
         for observation in observations {
-            guard lines.count < maxLines else { break }
             guard let candidate = observation.topCandidates(1).first else { continue }
 
             let trimmed = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -109,19 +117,43 @@ struct OCRService: Sendable {
             let confidence = min(max(candidate.confidence, 0.0), 1.0)
             let normalizedBox = convertVisionBoxToTopLeft(observation.boundingBox)
 
-            let lineId = lines.count + 1
-            let line = OCRLine(
-                id: lineId,
-                text: clampedText,
-                confidence: confidence,
-                box: normalizedBox
+            extracted.append(
+                ExtractedLine(
+                    text: clampedText,
+                    confidence: confidence,
+                    box: normalizedBox,
+                    visionBox: observation.boundingBox
+                )
             )
-            lines.append(line)
-            visionBoxesByLineId[lineId] = observation.boundingBox
         }
 
-        guard !lines.isEmpty else {
+        guard !extracted.isEmpty else {
             throw OCRServiceError.noTextDetected
+        }
+
+        // Sort top-to-bottom (y), then left-to-right (x) before assigning sequential IDs.
+        extracted.sort {
+            if $0.box[1] != $1.box[1] {
+                return $0.box[1] < $1.box[1]
+            }
+            return $0.box[0] < $1.box[0]
+        }
+
+        var lines: [OCRLine] = []
+        var visionBoxesByLineId: [Int: CGRect] = [:]
+        lines.reserveCapacity(min(extracted.count, maxLines))
+
+        for (index, item) in extracted.prefix(maxLines).enumerated() {
+            let lineId = index + 1
+            lines.append(
+                OCRLine(
+                    id: lineId,
+                    text: item.text,
+                    confidence: item.confidence,
+                    box: item.box
+                )
+            )
+            visionBoxesByLineId[lineId] = item.visionBox
         }
 
         let crops = buildLowConfidenceCrops(

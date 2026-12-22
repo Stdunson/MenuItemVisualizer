@@ -353,7 +353,8 @@ struct ScanEmptyView: View {
                 .frame(maxWidth: .infinity)
                 .background(Theme.primaryAccent, in: Capsule())
         }
-        .disabled(isProcessingOCR)
+        .disabled(isProcessingOCR || !cameraManager.isSessionRunning)
+        .opacity(cameraManager.isSessionRunning ? 1.0 : 0.6)
         .accessibilityLabel("Scan menu with camera")
     }
 
