@@ -77,6 +77,7 @@ final class CameraManager {
             }
             Task { @MainActor [weak self] in
                 self?.isSessionRunning = false
+                self?.isFlashOn = false
                 self?.setTorch(enabled: false)
             }
         }
