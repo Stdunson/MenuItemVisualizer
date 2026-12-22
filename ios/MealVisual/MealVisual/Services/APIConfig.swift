@@ -11,9 +11,11 @@ enum APIConfig: Sendable {
 
     nonisolated static var baseURL: URL {
         if let raw = ProcessInfo.processInfo.environment["API_BASE_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !raw.isEmpty,
-           let url = URL(string: raw) {
-            return url
+           !raw.isEmpty {
+            let withScheme = raw.contains("://") ? raw : "https://\(raw)"
+            if let url = URL(string: withScheme) {
+                return url
+            }
         }
         return URL(string: defaultBaseURLString)!
     }
