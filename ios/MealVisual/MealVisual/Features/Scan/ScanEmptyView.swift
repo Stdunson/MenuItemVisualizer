@@ -375,7 +375,7 @@ struct ScanEmptyView: View {
             )
             tipRow(
                 icon: "exclamationmark.triangle",
-                text: "Allergen badges warn of possible ingredients—always confirm with staff."
+                text: "Allergen badges warn of possible ingredients. Always confirm with staff."
             )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
