@@ -44,6 +44,7 @@ xcuserdata/
 *.xcworkspace/xcuserdata/
 *.xcodeproj/xcuserdata/
 *.xcodeproj/project.xcworkspace/xcuserdata/
+ios/MealVisual/MealVisual.xcodeproj/xcshareddata/xcschemes/MealVisual.xcscheme
 
 # Editors
 .vscode/
