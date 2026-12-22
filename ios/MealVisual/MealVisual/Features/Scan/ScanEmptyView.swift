@@ -117,7 +117,7 @@ struct ScanEmptyView: View {
                         .font(Typography.titleSmall)
                         .foregroundStyle(Theme.nonProfilePossibleText)
 
-                    Text("Camera Menu Scanner")
+                    Text("See Your Menu Before You Order")
                         .font(Typography.caption)
                         .foregroundStyle(Theme.neutralInfoText)
                 }
