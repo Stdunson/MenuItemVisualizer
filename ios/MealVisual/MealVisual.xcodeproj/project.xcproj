@@ -42,6 +42,7 @@
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_KEY_CFBundleDisplayName": "MenuLens",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.food-and-drink",
+        "INFOPLIST_KEY_NSCameraUsageDescription": "MenuLens uses the camera to scan restaurant menus and flag potential allergens.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",
