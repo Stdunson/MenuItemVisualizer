@@ -64,7 +64,7 @@ final class APIClient: Sendable {
         let url = baseURL.appending(path: "v1/scans")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = 30
+        request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         applyAuthHeader(to: &request)
