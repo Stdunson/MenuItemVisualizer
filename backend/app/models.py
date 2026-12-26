@@ -1,6 +1,14 @@
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+# The 20 codes shared with the app; never rename one, only add
+WARNING_CODES = (
+    "milk", "egg", "peanut", "tree_nuts", "gluten", "soy", "fish",
+    "crustaceans", "molluscs", "sesame", "mustard", "sulfites", "celery", "lupin",
+    "pork", "beef", "meat", "alcohol", "gelatin", "honey",
+)
 
 
 class OCRLine(BaseModel):
@@ -19,7 +27,7 @@ class ScanRequest(BaseModel):
     scan_id: str = Field(min_length=1, max_length=64)
     lines: list[OCRLine] = Field(min_length=1, max_length=300)
     crops: list[LineCrop] = Field(default=[], max_length=20)
-    target_language: str = "en"
+    target_language: str = Field("en", pattern=r"^[a-z]{2,3}(-[A-Za-z]{2,8})?$")  # en, fr, zh-Hans
 
 
 class Flag(BaseModel):
@@ -90,3 +98,12 @@ class FeedbackRequest(BaseModel):
 
 class FeedbackReceipt(BaseModel):
     id: str
+
+
+@dataclass
+class Entry:
+    """A dish we have no text for yet and want the model to describe."""
+    key: str  # normalized original name
+    language: str  # language the name is written in
+    item: MenuItem
+    dish_id: str

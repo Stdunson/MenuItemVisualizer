@@ -1,10 +1,6 @@
 # Stand-in for Gemini so the app can be built before the real model is connected
-import re
-import unicodedata
-
 from .models import Dish, Flag, MenuItem, OCRLine
-
-PRICE = re.compile(r"[$€£]\s?\d+(?:[.,]\d{1,2})?|\d+[.,]\d{2}\s?[$€£]?")
+from .names import PRICE, normalize_name
 
 SAMPLES = {
     "pad thai": ("Stir-fried rice noodles", ["rice noodles", "egg", "peanut", "fish sauce"],
@@ -18,10 +14,6 @@ SAMPLES = {
 MENU_WORDS = {"peanut": "peanut", "milk": "milk", "cheese": "milk", "egg": "egg",
               "pork": "pork", "beef": "beef", "shrimp": "crustaceans", "honey": "honey"}
 
-
-def normalize_name(name: str) -> str:
-    name = unicodedata.normalize("NFKC", PRICE.sub("", name)).casefold()
-    return " ".join(re.sub(r"[^\w\s]", " ", name).split())
 
 
 def menu_title(lines: list[OCRLine]) -> str | None:

@@ -84,7 +84,7 @@ def test_photo_credit_and_report_saved_in_postgres():
     with store.pool.connection() as conn:
         conn.execute("insert into dish_images (dish_id, source, status, url, license, author) "
                      "values (%s, 'library', 'ready', 'https://x/y.jpg', 'CC BY 4.0', 'Jane Doe')", (dish_id,))
-    dish = store.find_dish("tonkotsu ramen", "en")
+    dish = store.find_dish("tonkotsu ramen", "en", "en")
     assert dish.image_credit == "Jane Doe, CC BY 4.0" and dish.image_is_ai is False
     first = report("pg1", dish_id=dish_id).json()["id"]
     assert report("pg1", dish_id=dish_id).json()["id"] == first
