@@ -29,8 +29,16 @@ def test_scan_returns_dishes_and_flags():
     assert body["menu_title"] == "Sample Bistro"
 
 
+def clear_images(dish_id):
+    store.images.pop(dish_id, None)
+    if store.pool:  # the database remembers pictures from earlier runs
+        with store.pool.connection() as conn:
+            conn.execute("delete from dish_images where dish_id = %s", (dish_id,))
+
+
 def test_image_is_pending_then_ready():
     dish_id = scan("b", "Margherita Pizza").json()["items"][0]["dish"]["dish_id"]
+    clear_images(dish_id)
     url = f"/v1/dishes/{dish_id}/image"
     assert client.get(url, headers=AUTH).json()["status"] == "pending"
     ready = client.get(url, headers=AUTH).json()
@@ -81,6 +89,7 @@ def test_feedback_rate_limit():
 def test_photo_credit_and_report_saved_in_postgres():
     store.hits.clear()
     dish_id = scan("pg", "Tonkotsu Ramen").json()["items"][0]["dish"]["dish_id"]
+    clear_images(dish_id)
     with store.pool.connection() as conn:
         conn.execute("insert into dish_images (dish_id, source, status, url, license, author) "
                      "values (%s, 'library', 'ready', 'https://x/y.jpg', 'CC BY 4.0', 'Jane Doe')", (dish_id,))

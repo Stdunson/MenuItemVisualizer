@@ -2,3 +2,5 @@ fastapi
 uvicorn
 psycopg[binary,pool]
 google-genai
+httpx
+pillow
