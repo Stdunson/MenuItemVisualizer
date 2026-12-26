@@ -23,7 +23,7 @@ Sample dishes: Pad Thai, Margherita Pizza, Tonkotsu Ramen. Anything else returns
 
 Send a report with `POST /v1/feedback`: `report_id` (a UUID you make, so retries are safe), `category` (`translation`, `ai_image`, `description` or `allergen`), optional `dish_id`, `item_name` and `note` (500 characters at most), and `language`. It returns 201 and `{"id": ...}`, and the same `report_id` returns the same id.
 
-The first image request returns `pending`, and the next returns a one-pixel placeholder.
+`GET /v1/dishes/{id}/image` returns `pending` on the first call and starts a background search. Poll it until `status` is `ready` or `failed`. Without the Supabase variables below, it returns a one-pixel placeholder instead.
 
 ## Deploy on Railway
 
@@ -45,3 +45,16 @@ Set `GEMINI_API_KEY` to use the real model. Without it the server uses the fake 
 | `GEMINI_TEXT_MODEL` | Optional. Defaults to `gemini-3.1-flash-lite`. Check the name in Google AI Studio. |
 
 Each scan makes one call to read the menu, plus one call per 15 dishes the database does not know. A scan describes at most 80 new dishes. If reading the menu fails twice, the scan returns 502 and is not cached, so the phone can retry. If describing dishes fails, those items come back as `info_unavailable`. Dishes the model says it does not recognize also come back as `info_unavailable`.
+
+
+## Dish pictures
+
+The server looks for a free photo on Wikimedia Commons first (shrunk to 800 px, saved in the public `dish-images` bucket, with `credit` set to author and license). If there is none, it makes an AI picture (`is_ai: true`). Without `SUPABASE_URL` and `SUPABASE_SECRET_KEY` it uses the fake placeholder, and `/health` shows `"images": "fake"`.
+
+| Variable | Use |
+| --- | --- |
+| `SUPABASE_URL` | Project URL, like `https://abcd.supabase.co`. |
+| `SUPABASE_SECRET_KEY` | The `sb_secret_...` key from Project Settings, API Keys. Railway only, never the repo. |
+| `GEMINI_IMAGE_MODEL` | Optional. Defaults to `gemini-2.5-flash-image`. |
+
+The `dish-images` bucket must be public. A failed picture is tried again after an hour, and a job that never finished (for example a restart) after five minutes.

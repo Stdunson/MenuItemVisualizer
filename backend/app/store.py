@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 
 from psycopg_pool import ConnectionPool
 
-from .models import Dish, FeedbackRequest, Flag, ScanResponse
+from .models import Dish, FeedbackRequest, Flag, ImageResult, ScanResponse
 
 pool = None
 if url := os.getenv("DATABASE_URL"):
@@ -14,12 +14,15 @@ if url := os.getenv("DATABASE_URL"):
                           kwargs={"prepare_threshold": None}, open=False)
     pool.open(wait=True)  # fail at startup if the connection string is wrong
 
+IMAGE_RETRY_AFTER = 3600  # a failed picture is tried again after an hour
+IMAGE_STALE_AFTER = 300  # a job that never finished (server restart) is started again
+
 LIMITS = {"scan": (20, 3600), "image": (600, 3600), "feedback": (30, 3600)}  # (requests, seconds)
 
 dishes: dict[tuple[str, str], Dish] = {}  # (dish_id, language of the text)
 dish_ids: set[str] = set()
 scans: dict[tuple[str, str], ScanResponse] = {}
-image_requests: set[str] = set()
+images: dict[str, dict] = {}  # dish_id -> {status, source, url, credit, at}
 feedback: dict[tuple[str, str], str] = {}
 hits: dict[tuple[str, str], deque] = defaultdict(deque)
 
@@ -85,6 +88,87 @@ def has_dish(dish_id: str) -> bool:
         return False
     with pool.connection() as conn:
         return conn.execute("select 1 from dishes where id = %s", (dish_id,)).fetchone() is not None
+
+
+def _credit(author: str | None, license: str | None) -> str | None:
+    return ", ".join(part for part in (author, license) if part) or None
+
+
+def get_image(dish_id: str) -> ImageResult | None:
+    """The best picture we have, or None when nobody should wait for one (never tried, or time to retry)."""
+    now = time.time()
+    if not pool:
+        row = images.get(dish_id)
+        if row and row["status"] != "ready":
+            limit = IMAGE_STALE_AFTER if row["status"] == "pending" else IMAGE_RETRY_AFTER
+            if now - row["at"] > limit:
+                del images[dish_id]
+                return None
+        return row and ImageResult(status=row["status"], url=row["url"], is_ai=row["source"] == "ai", credit=row["credit"])
+    with pool.connection() as conn:
+        # a ready picture first, library before ai
+        row = conn.execute("select status, source, url, author, license, extract(epoch from now() - created_at) "
+                           "from dish_images where dish_id = %s order by (status = 'ready') desc, source desc limit 1",
+                           (dish_id,)).fetchone()
+        if not row:
+            return None
+        status, source, url, author, license, age = row
+        if status != "ready" and age > (IMAGE_STALE_AFTER if status == "pending" else IMAGE_RETRY_AFTER):
+            conn.execute("delete from dish_images where dish_id = %s and source = 'ai' and status = %s", (dish_id, status))
+            return None
+    credit = _credit(author, license) if source == "library" else None
+    return ImageResult(status=status, url=url, is_ai=source == "ai", credit=credit)
+
+
+def claim_image(dish_id: str) -> bool:
+    """True for the one caller that should start the job, so a dish is never fetched twice at once."""
+    if not pool:
+        if dish_id in images:
+            return False
+        images[dish_id] = {"status": "pending", "source": "ai", "url": None, "credit": None, "at": time.time()}
+        return True
+    with pool.connection() as conn:  # the unique index one_ai_image_per_dish makes this safe
+        row = conn.execute("insert into dish_images (dish_id, source, status) values (%s, 'ai', 'pending') "
+                           "on conflict do nothing returning id", (dish_id,)).fetchone()
+    return row is not None
+
+
+def finish_image(dish_id: str, source: str, url: str, author: str | None = None, license: str | None = None,
+                 source_page: str | None = None) -> None:
+    if not pool:
+        images[dish_id] = {"status": "ready", "source": source, "url": url, "credit": _credit(author, license) if source == "library" else None,
+                           "at": time.time()}
+        return
+    with pool.connection() as conn:
+        if source == "library":  # the photo replaces the waiting ai row
+            conn.execute("insert into dish_images (dish_id, source, status, url, license, author, source_page) "
+                         "values (%s, 'library', 'ready', %s, %s, %s, %s)", (dish_id, url, license, author, source_page))
+            conn.execute("delete from dish_images where dish_id = %s and source = 'ai' and status = 'pending'", (dish_id,))
+        else:
+            conn.execute("update dish_images set status = 'ready', url = %s where dish_id = %s and source = 'ai'",
+                         (url, dish_id))
+
+
+def fail_image(dish_id: str) -> None:
+    if not pool:
+        images[dish_id] = {"status": "failed", "source": "ai", "url": None, "credit": None, "at": time.time()}
+        return
+    with pool.connection() as conn:
+        conn.execute("update dish_images set status = 'failed', created_at = now() where dish_id = %s and source = 'ai'",
+                     (dish_id,))
+
+
+def image_subject(dish_id: str) -> tuple[list[str], str]:
+    """Names to search for (English first, then the menu's own name) and the description for an AI picture."""
+    if not pool:
+        found = [d for (i, _), d in dishes.items() if i == dish_id]
+        return ([found[0].name] if found else []), (found[0].description if found else "")
+    with pool.connection() as conn:
+        canonical = conn.execute("select canonical_name from dishes where id = %s", (dish_id,)).fetchone()
+        text = conn.execute("select name, description from dish_texts where dish_id = %s "
+                            "order by (language = 'en') desc limit 1", (dish_id,)).fetchone()
+    names = [n for n in (text and text[0], canonical and canonical[0]) if n]
+    return list(dict.fromkeys(names)), (text[1] if text else "")
 
 
 def save_feedback(device_id: str, req: FeedbackRequest) -> str:

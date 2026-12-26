@@ -2,10 +2,10 @@ import base64
 import secrets
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import Response
 
-from . import ai, store
+from . import ai, images, store
 from .auth import authorize
 from .models import (Challenge, Entry, FeedbackReceipt, FeedbackRequest, ImageResult, Registration,
                      ScanItem, ScanRequest, ScanResponse)
@@ -27,7 +27,7 @@ def check_rate_limit(device_id: str, action: str) -> None:
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "database": "supabase" if store.pool else "memory", "ai": ai.mode()}
+    return {"ok": True, "database": "supabase" if store.pool else "memory", "ai": ai.mode(), "images": images.mode()}
 
 
 @app.post("/v1/scans")
@@ -47,7 +47,7 @@ def handle_scan(req: ScanRequest, device_id: str = Depends(authorize)) -> ScanRe
         if key and not dish and (key, language) not in misses and len(misses) < MAX_NEW_DISHES:
             misses[(key, language)] = Entry(key, language, item, store.dish_id_for(key, language))
         slots.append((key, language, dish))
-    described = ai.enrich_dishes(list(misses.values()), target) if misses else {}
+    described = ai.describe_new_dishes(list(misses.values()), target) if misses else {}
     for (key, language), dish in described.items():
         if dish:
             described[(key, language)] = store.save_dish(key, dish, language, target)
@@ -61,15 +61,16 @@ def handle_scan(req: ScanRequest, device_id: str = Depends(authorize)) -> ScanRe
 
 
 @app.get("/v1/dishes/{dish_id}/image")
-def handle_image(dish_id: str, request: Request, device_id: str = Depends(authorize)) -> ImageResult:
+def handle_image(dish_id: str, request: Request, background: BackgroundTasks,
+                 device_id: str = Depends(authorize)) -> ImageResult:
     if not store.has_dish(dish_id):
         raise HTTPException(404, "unknown dish")
     check_rate_limit(device_id, "image")
-    if dish_id not in store.image_requests:
-        store.image_requests.add(dish_id)
-        return ImageResult(status="pending")  # first call is pending so the app can test polling
-    url = str(request.url_for("placeholder"))
-    return ImageResult(status="ready", url=url, is_ai=True)
+    if found := store.get_image(dish_id):
+        return found
+    if store.claim_image(dish_id):  # only the first request starts the search, the app polls until it is ready
+        background.add_task(images.run, dish_id, str(request.url_for("placeholder")))
+    return ImageResult(status="pending")
 
 
 @app.post("/v1/feedback", status_code=201)

@@ -16,7 +16,7 @@ def parse_menu(lines: list[OCRLine], crops: list[LineCrop],
     return items, fake_gemini.menu_title(lines), unread
 
 
-def enrich_dishes(entries: list[Entry], target_language: str) -> dict[tuple[str, str], Dish | None]:
+def describe_new_dishes(entries: list[Entry], target_language: str) -> dict[tuple[str, str], Dish | None]:
     if gemini.enabled():
-        return gemini.enrich_dishes(entries, target_language)
+        return gemini.describe_new_dishes(entries, target_language)
     return {(e.key, e.language): fake_gemini.enrich_dish(e.key, e.dish_id) for e in entries}
