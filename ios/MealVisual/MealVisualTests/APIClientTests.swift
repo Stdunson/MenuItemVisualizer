@@ -81,6 +81,7 @@ struct APIClientTests {
         let sent = try #require(transport.recordedRequests.first)
         #expect(sent.httpMethod == "POST")
         #expect(sent.url?.path == "/v1/scans")
+        #expect(sent.timeoutInterval == 60)
         #expect(sent.value(forHTTPHeaderField: "X-Dev-Token") == "secret-dev-token")
 
         let body = try #require(sent.httpBody)
